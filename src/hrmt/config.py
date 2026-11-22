@@ -111,6 +111,16 @@ def _deep_merge_dict(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str
     return merged
 
 
+def _init_dataclass(cls: Any, d: Optional[Dict[str, Any]] = None) -> Any:
+    """Initialize a dataclass instance filtering out unexpected keys."""
+    if not isinstance(d, dict):
+        return cls()
+    import dataclasses
+    valid_fields = {f.name for f in dataclasses.fields(cls)}
+    filtered = {k: v for k, v in d.items() if k in valid_fields}
+    return cls(**filtered)
+
+
 def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
     """Load configuration from a YAML file into an AppConfig instance.
 
@@ -131,12 +141,12 @@ def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
     with open(config_path, "r", encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
 
-    model_cfg = ModelConfig(**data.get("model", {}))
-    lora_cfg = LoRAConfig(**data.get("lora", {}))
-    training_cfg = TrainingConfig(**data.get("training", {}))
-    smoke_cfg = SmokeTestConfig(**data.get("smoke_test", {}))
-    data_cfg = DataConfig(**data.get("data", {}))
-    eval_cfg = EvaluationConfig(**data.get("evaluation", {}))
+    model_cfg = _init_dataclass(ModelConfig, data.get("model", {}))
+    lora_cfg = _init_dataclass(LoRAConfig, data.get("lora", {}))
+    training_cfg = _init_dataclass(TrainingConfig, data.get("training", {}))
+    smoke_cfg = _init_dataclass(SmokeTestConfig, data.get("smoke_test", {}))
+    data_cfg = _init_dataclass(DataConfig, data.get("data", {}))
+    eval_cfg = _init_dataclass(EvaluationConfig, data.get("evaluation", {}))
 
     return AppConfig(
         model=model_cfg,

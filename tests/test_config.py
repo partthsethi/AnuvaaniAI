@@ -46,3 +46,21 @@ def test_missing_config_raises_error(tmp_path):
     non_existent = tmp_path / "does_not_exist.yaml"
     with pytest.raises(FileNotFoundError):
         load_config(non_existent)
+
+
+def test_extra_unknown_keys_in_config(tmp_path):
+    """Extra unexpected keys in YAML should be ignored gracefully without crash."""
+    yaml_content = """
+model:
+  name_or_path: "facebook/nllb-200-distilled-600M"
+  extra_unrecognized_key: "ignore_me"
+training:
+  learning_rate: 0.0001
+  unknown_flag: true
+"""
+    cfg_file = tmp_path / "custom.yaml"
+    cfg_file.write_text(yaml_content, encoding="utf-8")
+
+    loaded = load_config(cfg_file)
+    assert loaded.model.name_or_path == "facebook/nllb-200-distilled-600M"
+    assert loaded.training.learning_rate == 0.0001

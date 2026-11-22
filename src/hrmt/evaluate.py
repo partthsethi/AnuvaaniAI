@@ -231,10 +231,10 @@ def evaluate(
 
     logger.info("Translating with Fine-Tuned Model from '%s'...", ad_path)
     if Path(ad_path).exists():
-        try:
+        adapter_cfg_file = Path(ad_path) / "adapter_config.json"
+        if adapter_cfg_file.exists():
             finetuned_model = PeftModel.from_pretrained(base_model, str(ad_path)).to(device)
-        except Exception:
-            # Standalone or full fine-tune model directory
+        else:
             finetuned_model = AutoModelForSeq2SeqLM.from_pretrained(str(ad_path)).to(device)
     else:
         logger.warning("No adapter found at '%s'. Using base model as fine-tuned stand-in.", ad_path)

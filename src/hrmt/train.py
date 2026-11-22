@@ -167,6 +167,16 @@ def train(
         save_steps = 100
         fp16 = use_cuda
 
+    has_val = (
+        "validation" in tokenized_datasets
+        and len(tokenized_datasets["validation"]) > 0
+    )
+    can_load_best = (
+        has_val
+        and (eval_strategy == save_strategy)
+        and (eval_strategy != "no")
+    )
+
     sig = inspect.signature(Seq2SeqTrainingArguments.__init__).parameters
     args_dict = {
         "output_dir": str(run_output_dir),
@@ -188,7 +198,7 @@ def train(
         "save_strategy": save_strategy,
         "save_steps": save_steps if save_strategy == "steps" else None,
         "save_total_limit": config.training.save_total_limit,
-        "load_best_model_at_end": True if "validation" in tokenized_datasets else False,
+        "load_best_model_at_end": can_load_best,
         "metric_for_best_model": config.training.metric_for_best_model,
         "greater_is_better": config.training.greater_is_better,
         "logging_steps": 5 if smoke else 10,

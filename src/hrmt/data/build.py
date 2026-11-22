@@ -196,20 +196,30 @@ def build_pipeline(
     # Determine input source
     if custom_data_path is not None:
         input_path = Path(custom_data_path)
+        df = validate_file(input_path)
+        source_label = str(input_path)
     elif use_placeholder:
         input_path = Path(config.data.placeholder_path)
+        df = validate_file(input_path)
+        source_label = str(input_path)
     else:
-        # Check raw_dir for files
+        # Check raw_dir for files (.csv, .tsv, .jsonl)
         raw_dir = Path(config.data.raw_dir)
-        raw_files = [f for f in raw_dir.glob("*.csv")] + [f for f in raw_dir.glob("*.jsonl")]
+        raw_files = sorted(
+            list(raw_dir.glob("*.csv"))
+            + list(raw_dir.glob("*.tsv"))
+            + list(raw_dir.glob("*.jsonl"))
+        )
         if raw_files:
-            input_path = raw_files[0]
+            dfs = [validate_file(f) for f in raw_files]
+            df = pd.concat(dfs, ignore_index=True)
+            source_label = f"{len(raw_files)} files from {raw_dir}"
         else:
             # Fall back to placeholder if raw_dir has no data
             input_path = Path(config.data.placeholder_path)
+            df = validate_file(input_path)
+            source_label = str(input_path)
 
-    # 1. Load and validate
-    df = validate_file(input_path)
     raw_count = len(df)
 
     # 2. Normalize
@@ -259,7 +269,7 @@ def build_pipeline(
     devanagari_coverage = get_devanagari_coverage(df_filtered["hr"].tolist())
 
     report = {
-        "input_source": str(input_path),
+        "input_source": source_label,
         "counts": {
             "raw_samples": raw_count,
             "dropped_duplicates": dropped_duplicates,

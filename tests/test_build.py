@@ -114,3 +114,33 @@ def test_build_pipeline_runs_on_placeholder(tmp_path):
     assert len(test_df) > 0
     assert set(train_df["en"]).isdisjoint(set(test_df["en"]))
     assert report["devanagari_coverage"]["unique_characters"] > 0
+
+
+def test_build_pipeline_multiple_raw_files(tmp_path):
+    """Multiple raw files in raw directory should be concatenated and processed."""
+    config = load_config()
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = tmp_path / "processed"
+
+    # Write two distinct raw files
+    part1 = pd.DataFrame({
+        "en": [f"English part one {i}" for i in range(10)],
+        "hr": [f"हरियाणवी भाग एक {i}" for i in range(10)],
+        "source": ["p1"] * 10,
+        "verified": [True] * 10,
+    })
+    part2 = pd.DataFrame({
+        "en": [f"English part two {i}" for i in range(10)],
+        "hr": [f"हरियाणवी भाग दो {i}" for i in range(10)],
+        "source": ["p2"] * 10,
+        "verified": [True] * 10,
+    })
+    part1.to_csv(raw_dir / "part1.csv", index=False, encoding="utf-8")
+    part2.to_csv(raw_dir / "part2.csv", index=False, encoding="utf-8")
+
+    config.data.raw_dir = str(raw_dir)
+    report = build_pipeline(config=config, use_placeholder=False, output_dir=out_dir)
+
+    assert report["counts"]["raw_samples"] == 20
+    assert (out_dir / "train.csv").exists()
