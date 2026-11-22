@@ -1,0 +1,148 @@
+"""Configuration management for HRMT."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+import yaml
+
+
+@dataclass
+class ModelConfig:
+    name_or_path: str = "facebook/nllb-200-distilled-600M"
+    src_lang: str = "eng_Latn"
+    tgt_lang: str = "hin_Deva"
+    max_source_length: int = 128
+    max_target_length: int = 128
+
+
+@dataclass
+class LoRAConfig:
+    enabled: bool = True
+    r: int = 16
+    lora_alpha: int = 32
+    lora_dropout: float = 0.05
+    target_modules: List[str] = field(
+        default_factory=lambda: ["q_proj", "k_proj", "v_proj", "out_proj"]
+    )
+    bias: str = "none"
+    task_type: str = "SEQ_2_SEQ_LM"
+    full_finetune: bool = False
+
+
+@dataclass
+class TrainingConfig:
+    output_dir: str = "runs/checkpoints"
+    logging_dir: str = "runs/logs"
+    learning_rate: float = 3.0e-4
+    num_train_epochs: int = 5
+    per_device_train_batch_size: int = 8
+    per_device_eval_batch_size: int = 8
+    gradient_accumulation_steps: int = 2
+    warmup_ratio: float = 0.1
+    weight_decay: float = 0.01
+    predict_with_generate: bool = True
+    fp16: bool = False
+    generation_num_beams: int = 4
+    evaluation_strategy: str = "epoch"
+    save_strategy: str = "epoch"
+    save_total_limit: int = 2
+    load_best_model_at_end: bool = True
+    metric_for_best_model: str = "chrf_pp"
+    greater_is_better: bool = True
+    early_stopping_patience: int = 3
+    seed: int = 42
+
+
+@dataclass
+class SmokeTestConfig:
+    num_train_epochs: int = 1
+    max_steps: int = 20
+    per_device_train_batch_size: int = 2
+    per_device_eval_batch_size: int = 2
+    gradient_accumulation_steps: int = 1
+    save_steps: int = 10
+    eval_steps: int = 10
+
+
+@dataclass
+class DataConfig:
+    placeholder_path: str = "data/placeholder/placeholder_pairs_NOT_FOR_TRAINING.csv"
+    raw_dir: str = "data/raw"
+    processed_dir: str = "data/processed"
+    feedback_path: str = "data/feedback/corrections.jsonl"
+    orthography_mapping_path: str = "configs/orthography_mapping.yaml"
+    train_split: float = 0.8
+    val_split: float = 0.1
+    test_split: float = 0.1
+    max_test_samples: int = 500
+    min_length: int = 1
+    max_length: int = 200
+    min_char_length: int = 1
+    max_length_ratio: float = 3.5
+
+
+@dataclass
+class EvaluationConfig:
+    metric_primary: str = "chrf_pp"
+    metric_secondary: str = "bleu"
+    error_analysis_top_n: int = 50
+    human_eval_sample_size: int = 100
+    results_dir: str = "runs/eval_results"
+
+
+@dataclass
+class AppConfig:
+    model: ModelConfig = field(default_factory=ModelConfig)
+    lora: LoRAConfig = field(default_factory=LoRAConfig)
+    training: TrainingConfig = field(default_factory=TrainingConfig)
+    smoke_test: SmokeTestConfig = field(default_factory=SmokeTestConfig)
+    data: DataConfig = field(default_factory=DataConfig)
+    evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
+
+
+def _deep_merge_dict(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    """Recursively merge override into base."""
+    merged = dict(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and k in merged and isinstance(merged[k], dict):
+            merged[k] = _deep_merge_dict(merged[k], v)
+        else:
+            merged[k] = v
+    return merged
+
+
+def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
+    """Load configuration from a YAML file into an AppConfig instance.
+
+    Args:
+        config_path: Path to the YAML file. Defaults to configs/default.yaml if None.
+
+    Returns:
+        AppConfig populated with YAML values merged over defaults.
+    """
+    if config_path is None:
+        config_path = Path(__file__).resolve().parents[2] / "configs" / "default.yaml"
+    else:
+        config_path = Path(config_path)
+
+    if not config_path.exists():
+        raise FileNotFoundError(f"Configuration file not found: {config_path}")
+
+    with open(config_path, "r", encoding="utf-8") as f:
+        data = yaml.safe_load(f) or {}
+
+    model_cfg = ModelConfig(**data.get("model", {}))
+    lora_cfg = LoRAConfig(**data.get("lora", {}))
+    training_cfg = TrainingConfig(**data.get("training", {}))
+    smoke_cfg = SmokeTestConfig(**data.get("smoke_test", {}))
+    data_cfg = DataConfig(**data.get("data", {}))
+    eval_cfg = EvaluationConfig(**data.get("evaluation", {}))
+
+    return AppConfig(
+        model=model_cfg,
+        lora=lora_cfg,
+        training=training_cfg,
+        smoke_test=smoke_cfg,
+        data=data_cfg,
+        evaluation=eval_cfg,
+    )

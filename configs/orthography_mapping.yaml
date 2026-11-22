@@ -1,0 +1,8 @@
+# Orthography normalization mapping for Haryanvi
+# Maps common spelling variants to canonical representations
+# Format:
+#   "variant": "canonical"
+# Example:
+#   "सै": "सै"
+#   "सें": "सै"
+{}
