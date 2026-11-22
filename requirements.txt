@@ -9,6 +9,6 @@ sentencepiece==0.2.0
 protobuf==5.28.3
 pyyaml==6.0.2
 pandas==2.2.3
-gradio==5.6.0
+gradio==6.32.0
 pytest==8.3.3
 tqdm==4.67.0
