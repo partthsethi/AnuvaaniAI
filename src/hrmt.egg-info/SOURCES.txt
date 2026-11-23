@@ -16,6 +16,7 @@ src/hrmt/data/__init__.py
 src/hrmt/data/build.py
 src/hrmt/data/dataset.py
 src/hrmt/data/normalize.py
+src/hrmt/data/samanantar.py
 src/hrmt/data/schema.py
 tests/test_build.py
 tests/test_config.py
@@ -23,6 +24,7 @@ tests/test_evaluate.py
 tests/test_feedback.py
 tests/test_model.py
 tests/test_normalize.py
+tests/test_pipeline_e2e.py
 tests/test_schema.py
 tests/test_train.py
 tests/test_translate.py

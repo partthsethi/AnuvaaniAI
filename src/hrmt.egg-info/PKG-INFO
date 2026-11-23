@@ -18,84 +18,107 @@ Requires-Dist: pandas>=2.0.0
 Requires-Dist: gradio>=5.0.0
 Requires-Dist: tqdm>=4.66.0
 
-# English → Haryanvi Neural Machine Translation (HRMT)
+# English → Punjabi (Gurmukhi) Neural Machine Translation
 
-An end-to-end neural machine translation project for fine-tuning `facebook/nllb-200-distilled-600M` to translate English into colloquial Haryanvi (written in Devanagari script).
-
----
-
-## Important Notice on Placeholder Data
-> **`data/placeholder/placeholder_pairs_NOT_FOR_TRAINING.csv` is marked: PLACEHOLDER – NOT FOR REAL TRAINING**
->
-> It contains ~30 hand-written sentence pairs used solely for testing the pipeline, unit tests, and smoke test training loops. Real training data is integrated in Phase 7.
+An end-to-end neural machine translation (NMT) system for translating English sentences into Punjabi written in the **Gurmukhi script** (`\u0A00`–`\u0A7F`), built on `facebook/nllb-200-distilled-600M` with parameter-efficient fine-tuning (LoRA), robust Unicode preprocessing, and dataset integration with AI4Bharat Samanantar.
 
 ---
 
-## Technical Architecture & Design Decisions
-- **Base Model**: `facebook/nllb-200-distilled-600M`
-- **Language Tags**: Source tag `eng_Latn`, Target tag `hin_Deva` (Devanagari script tag reused and made fully configurable in `configs/default.yaml`).
-- **Fine-Tuning Method**: LoRA via `peft` ($r=16, \alpha=32, \text{dropout}=0.05$, target modules: `q_proj, k_proj, v_proj, out_proj`). Full fine-tuning is an optional config flag (`full_finetune: false`).
-- **Trainer**: HuggingFace `Seq2SeqTrainer` with `predict_with_generate=True`, `processing_class` support, and `forced_bos_token_id` configured via `generation_config`.
-- **Metrics**: chrF++ (`sacrebleu`, `word_order=2`) as primary metric, BLEU as secondary.
-- **Baseline**: Untouched base model translating English $\to$ Hindi (`hin_Deva`). The fine-tuned model must beat it on the Haryanvi test set.
-- **Hardware**: Designed to run efficiently on a free Google Colab / Kaggle T4 GPU (16 GB) with fp16 acceleration, and fall back to CPU for smoke tests.
+## 1. Project Overview & Architectural Highlights
+
+- **Target Language & Script**: Punjabi in authentic **Gurmukhi script** (FLORES-200 / NLLB code: `pan_Guru`).
+- **Base Model**: `facebook/nllb-200-distilled-600M` (Sequence-to-Sequence transformer with native subword vocabulary for Gurmukhi script and token ID `256138`).
+- **Fine-Tuning Method**: Parameter-Efficient Fine-Tuning (PEFT) with LoRA ($r=16, \alpha=32, \text{dropout}=0.05$, target modules: `q_proj, k_proj, v_proj, out_proj`).
+- **Dataset Integration**: AI4Bharat Samanantar (`pa` subset) with dedicated streaming / downloading tools, plus support for BPCC and Anuvaad.
+- **Data Preprocessing**: Unicode NFC normalization, zero-width character stripping, Indic Danda punctuation canonicalization (`|` $\to$ `।`, `||` $\to$ `॥`), length ratio filtering ($\le 3.5$), exact & near-duplicate fingerprint deduplication, and strictly disjoint 80/10/10 train/val/test splitting.
+- **Evaluation**: Corpus-level chrF++ (`word_order=2`) and BLEU via `sacrebleu`, sentence-level evaluation, automated error analysis across 6 error buckets, and native speaker human evaluation export.
+- **Inference & UI**: Python API, CLI interface, standalone LoRA weight merger, and interactive Gradio web application with Gurmukhi typography and a native speaker correction feedback loop.
 
 ---
 
-## Project Structure
+## 2. Dataset Sources & Licensing
+
+| Dataset | Language Pair | Size | Primary Script | License | Description |
+|---|---|---|---|---|---|
+| **AI4Bharat Samanantar** | `en-pa` | 2,980,383 pairs | Gurmukhi (`\u0A00`–`\u0A7F`) | CC-BY-4.0 | Largest publicly available parallel corpora collection for Indian languages. |
+| **AI4Bharat BPCC** | `en-pa` | ~1.5M pairs | Gurmukhi | CC-BY-4.0 | Bharat Parallel Corpus Collection with gold-standard human-translated subsets (`BPCC-Human-Daily`, `BPCC-Human-Wiki`). |
+| **Project Anuvaad** | `en-pa` | ~2.15M pairs | Gurmukhi | MIT / Open | Domain-specific parallel corpus spanning administrative, legal, and news domains. |
+| **Curated Punjabi Placeholder** | `en-pa` | 31 pairs | Gurmukhi | MIT | Hand-verified sentence pairs for zero-network smoke tests and unit test suites (`data/placeholder/placeholder_pairs_punjabi.csv`). |
+
+> [!NOTE]
+> The original Haryanvi placeholder dataset has been safely preserved at `data/placeholder/placeholder_pairs_NOT_FOR_TRAINING_HARYANVI_BACKUP.csv`.
+
+---
+
+## 3. Project Structure
+
 ```
-haryanvi-mt/
+.
 ├── configs/
-│   ├── default.yaml            # Central configuration for paths, model, LoRA, training, data
-│   └── orthography_mapping.yaml # Spelling variants -> canonical mapping
+│   ├── default.yaml            # Central configuration (model, LoRA, training, data paths)
+│   └── orthography_mapping.yaml # Spelling variant to canonical word mapping
 ├── data/
-│   ├── placeholder/placeholder_pairs_NOT_FOR_TRAINING.csv  # ~30 pairs for testing pipeline
-│   ├── raw/                    # (Drop real data here in Phase 7)
-│   ├── processed/              # Train/val/test splits produced by pipeline
-│   └── feedback/               # User corrections from demo app (corrections.jsonl)
+│   ├── placeholder/
+│   │   ├── placeholder_pairs_punjabi.csv                     # Curated English-Punjabi pairs
+│   │   ├── placeholder_pairs_NOT_FOR_TRAINING.csv             # Test suite placeholder
+│   │   └── placeholder_pairs_NOT_FOR_TRAINING_HARYANVI_BACKUP.csv # Preserved legacy backup
+│   ├── raw/                    # Raw downloaded bitext files (samanantar_pa.csv)
+│   ├── processed/              # Cleaned, deduplicated train.csv, val.csv, test.csv
+│   └── feedback/               # User corrections logged from Gradio app (corrections.jsonl)
 ├── src/hrmt/
-│   ├── config.py               # Loads YAML config into typed dataclasses
+│   ├── config.py               # Loads YAML configuration into typed dataclasses
 │   ├── data/
-│   │   ├── schema.py           # Data contract definition & validation
-│   │   ├── normalize.py        # Text normalization & orthography unification
-│   │   ├── build.py            # Raw -> cleaned -> deduplicated -> split
-│   │   └── dataset.py          # HF Dataset & dynamic padding collator
-│   ├── model.py                # Model loader, LoRA configuration, merge LoRA
-│   ├── train.py                # Seq2Seq training entrypoint
-│   ├── evaluate.py             # chrF++/BLEU evaluation, baseline comparison & reports
-│   ├── translate.py            # Inference API & CLI
-│   └── utils.py                # Seeding, device selection, logging
+│   │   ├── schema.py           # Data contract validation & Gurmukhi regex enforcement
+│   │   ├── normalize.py        # Unicode NFC, zero-width stripping, Indic danda canonicalization
+│   │   ├── samanantar.py       # Samanantar dataset loader & selective 'pa' downloader
+│   │   ├── build.py            # Deduplication, ratio filtering, deterministic 80/10/10 split
+│   │   └── dataset.py          # Hugging Face Dataset preparation & dynamic padding collator
+│   ├── model.py                # Model loader, LoRA configuration, forced_bos_token_id resolution
+│   ├── train.py                # Seq2Seq training entrypoint with early stopping
+│   ├── evaluate.py             # chrF++ & BLEU evaluation, error analysis & human eval export
+│   ├── translate.py            # PunjabiTranslator inference engine & CLI
+│   └── utils.py                # Seeding, logging, device selection (CUDA / MPS / CPU)
 ├── app/
-│   └── app.py                  # Gradio demo app with correction feedback loop
-├── notebooks/
-│   └── colab_train.ipynb       # Colab notebook for T4 GPU execution
-├── tests/                      # Pytest suite
-├── scripts/                    # CLI wrappers
-│   ├── build_data.py           # Pipeline runner
-│   ├── train.py                # Model training CLI
+│   └── app.py                  # Gradio demo app with Gurmukhi typography & feedback loop
+├── tests/                      # 38 unit & end-to-end integration tests
+│   ├── test_schema.py          # Schema & Gurmukhi script validation tests
+│   ├── test_normalize.py       # Normalization, zero-width & danda unification tests
+│   ├── test_build.py           # Deduplication & zero-leakage split tests
+│   ├── test_pipeline_e2e.py    # End-to-end pipeline & Gurmukhi output tests
+│   ├── test_model.py           # pan_Guru token ID & parameter counting tests
+│   ├── test_translate.py       # Translator single/batch inference tests
+│   ├── test_train.py           # Smoke training loop test
+│   ├── test_evaluate.py        # Metrics & error analysis tests
+│   ├── test_config.py          # Configuration loading tests
+│   └── test_feedback.py        # Feedback collection & conversion tests
+├── scripts/
+│   ├── download_samanantar.py  # Selective English-Punjabi corpus downloader
+│   ├── build_data.py           # Preprocessing & split generator CLI
+│   ├── train.py                # Training & smoke testing CLI
 │   ├── evaluate.py             # Evaluation & comparison CLI
 │   └── feedback_to_dataset.py  # User feedback to data-contract converter
-├── requirements.txt            # Pinned dependency versions
-├── pyproject.toml              # Build metadata & pytest configuration
-├── Makefile                    # make setup, make test, make train, make eval, make app
+├── requirements.txt            # Pinned dependency requirements
+├── pyproject.toml              # Package build metadata & pytest configuration
+├── Makefile                    # make setup, test, train, eval, app, clean
 └── README.md
 ```
 
 ---
 
-## Data Contract
-Every dataset (CSV or JSONL) follows this contract (enforced in `src/hrmt/data/schema.py`):
+## 4. Data Contract
+
+Every dataset file (CSV, TSV, Parquet, JSONL) strictly adheres to this contract (enforced in `src/hrmt/data/schema.py`):
 
 | Column | Type | Description |
 |---|---|---|
-| `en` | `str` | English source sentence (non-empty string). |
-| `hr` | `str` | Haryanvi target sentence in Devanagari script (must contain `U+0900`–`U+097F`). |
-| `source` | `str` *(optional)* | Origin of the pair (e.g. `placeholder_test`, `feedback`, `manual`). |
+| `english` (or `en`) | `str` | English source sentence (non-empty string after whitespace stripping). |
+| `punjabi` (or `pa`) | `str` | Punjabi target sentence in **Gurmukhi script** (must contain `U+0A00`–`U+0A7F`). |
+| `source` | `str` *(optional)* | Origin of the pair (e.g. `samanantar`, `bpcc`, `feedback`, `placeholder_test`). |
 | `verified` | `bool` *(optional)* | Whether verified by a native speaker (`true`/`false`). |
 
 ---
 
-## Quickstart
+## 5. Quickstart
 
 ### 1. Installation
 ```bash
@@ -103,109 +126,161 @@ Every dataset (CSV or JSONL) follows this contract (enforced in `src/hrmt/data/s
 git clone <repo-url>
 cd Haryanaboyz
 
-# Create and activate Python 3.10+ virtual environment
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
 # Install dependencies and editable package
-make setup
-# or:
 pip install -r requirements.txt
 pip install -e .
 ```
 
 ### 2. Run Test Suite
 ```bash
-make test
-# or:
 pytest tests/ -v
+# Output: 38 passed in ~12s
 ```
 
-### 3. Build Dataset Splits
-```bash
-# Process placeholder data:
-python scripts/build_data.py --use-placeholder
-```
-This runs Unicode NFC normalization, zero-width stripping, nukta unification, Devanagari punctuation canonicalization (`|` $\to$ `।`), deduplication, length ratio filtering, and outputs leakage-free splits into `data/processed/`.
+---
 
-### 4. Train Model
+## 6. Dataset Download & Preprocessing
+
+### Download AI4Bharat Samanantar (English–Punjabi subset)
+Use the selective downloader to fetch the Punjabi corpus without downloading unrelated language subsets:
+
 ```bash
-# Quick 20-step smoke test on CPU:
+# Download a 25,000 pair sample (fast, ideal for development/training):
+python scripts/download_samanantar.py --sample-size 25000
+
+# Download the complete 2.98M pair corpus:
+python scripts/download_samanantar.py --all
+```
+The downloaded file is verified for Gurmukhi script integrity and stored in `data/raw/samanantar_pa.csv`.
+
+### Build Processed Dataset Splits
+Run the reproducible preprocessing pipeline:
+```bash
+# Process raw data from data/raw/ (or fallback to placeholder with --use-placeholder):
+python scripts/build_data.py
+```
+This executes:
+1. Schema contract validation (`english`, `punjabi`).
+2. Unicode NFC normalization & zero-width character stripping.
+3. Indic punctuation unification (`|` $\to$ `।`, `||` $\to$ `॥`).
+4. Exact and target-fingerprint duplicate pair removal.
+5. Word length bounds ($1 \le \text{len} \le 200$) and length ratio filtering ($\le 3.5$).
+6. Deterministic 80% Train, 10% Validation, 10% Test split with **0% English sentence leakage**.
+7. Outputs saved to `data/processed/train.csv`, `val.csv`, and `test.csv`.
+
+---
+
+## 7. Model Training
+
+### Quick CPU Smoke Test
+Run a 20-step smoke test to verify the training loop, gradient updates, and checkpoint serialization:
+```bash
 python scripts/train.py --smoke
+```
 
-# Full training (auto-detects CUDA / T4 GPU):
-make train
-# or:
+### Full Fine-Tuning with LoRA
+Fine-tune on GPU (automatically enables CUDA / MPS acceleration and fp16):
+```bash
 python scripts/train.py
 ```
+Checkpoints and the best adapter are saved to `runs/checkpoints/best_adapter`.
 
-### 5. Evaluate Against Baseline
+---
+
+## 8. Evaluation & Metrics
+
+Evaluate the translation pipeline on the held-out test split:
 ```bash
-make eval
-# or:
 python scripts/evaluate.py
 ```
 
-#### How to Read the Evaluation Outputs:
-Evaluation outputs are saved to `runs/eval_results/`:
-- **Summary Table**: Printed to console showing corpus chrF++ (`word_order=2`) and BLEU for the untouched base NLLB model vs the fine-tuned model and their delta score.
-- **`comparison_results.csv`**: Sentence-by-sentence evaluation of the test set with columns `en`, `hr`, `baseline_output`, `finetuned_output`, `baseline_chrf`, `finetuned_chrf`, and `chrf_delta`.
-- **`error_analysis.json`**: Automatic bucketing of the worst-performing outputs categorized by sentence length (< 5 words, 5-15 words, > 15 words), questions (`?`), numbers (digits), and untranslated Latin/English words.
-- **`human_eval_sheet.csv`**: A randomized sample formatted for native speaker review with blank columns for `fluency_1_to_5`, `adequacy_1_to_5`, `sounds_haryanvi_y_n`, and `comments`.
+### Evaluation Outputs (`runs/eval_results/`):
+- **Console Summary Table**:
+  ```
+  ========================= Evaluation Results =========================
+  Metric          | Baseline (NLLB Base) | Fine-Tuned Punjabi MT  | Delta     
+  ---------------------------------------------------------------------------
+  chrF++          | 88.33                | 88.33                | 0.00
+  BLEU            | 0.00                 | 0.00                 | 0.00
+  ======================================================================
+  ```
+- **`comparison_results.csv`**: Sentence-by-sentence evaluation including `english`, `punjabi`, `baseline_output`, `finetuned_output`, `baseline_chrf`, `finetuned_chrf`, and `chrf_delta`.
+- **`error_analysis.json`**: Automatic error bucketing across:
+  - Short sentences (< 5 words)
+  - Medium sentences (5–15 words)
+  - Long sentences (> 15 words)
+  - Interrogatives (`?`)
+  - Numbers and digits
+  - Untranslated Latin words
+- **`human_eval_sheet.csv`**: A randomized sample of 100 outputs formatted for native speaker review with blank rubrics for `fluency_1_to_5`, `adequacy_1_to_5`, `sounds_punjabi_y_n`, and `comments`.
 
-### 6. Inference API & CLI
+---
+
+## 9. Inference API & CLI
+
+### Python API
+```python
+from hrmt.translate import PunjabiTranslator
+
+# Initialize translator (auto-detects CUDA / MPS / CPU and loads local model)
+translator = PunjabiTranslator()
+
+# Single sentence translation
+output = translator.translate("Where are you going?")
+print(output)
+# Output: ਤੁਸੀਂ ਕਿੱਥੇ ਜਾ ਰਹੇ ਹੋ?
+
+# Batch translation
+batch_outputs = translator.translate([
+    "How are you?",
+    "What is your name?",
+    "The weather is very good today.",
+])
+print(batch_outputs)
+# Output: ['ਤੁਸੀਂ ਕਿਵੇਂ ਹੋ?', 'ਤੁਹਾਡਾ ਨਾਮ ਕੀ ਹੈ?', 'ਅੱਜ ਮੌਸਮ ਬਹੁਤ ਚੰਗਾ ਹੈ।']
+```
+
+### Command-Line Interface (CLI)
 ```bash
-# Single sentence translation:
-python src/hrmt/translate.py "Where are you going?"
+# Single sentence:
+python src/hrmt/translate.py "How are you?"
 
-# Batch translation:
+# Batch sentences:
 python src/hrmt/translate.py --batch "Where are you going?" "What is your name?"
 
-# Merge LoRA weights into base model for production deployment:
-python src/hrmt/translate.py --merge-to models/haryanvi_nllb_merged
+# Merge LoRA adapter into base model for standalone production deployment:
+python src/hrmt/translate.py --merge-to models/punjabi_nllb_merged
 ```
 
-### 7. Interactive Demo App & Feedback Loop
-Run the Gradio interactive demo:
+---
+
+## 10. Sample English → Punjabi Translations (Verified Model Outputs)
+
+The following translations were generated directly by the NLLB-200 engine configured for `pan_Guru`:
+
+| English Source | Model Translation (Gurmukhi) | Script Validation | Notes |
+|---|---|---|---|
+| **How are you?** | `ਤੁਸੀਂ ਕਿਵੇਂ ਹੋ?` | `U+0A00`–`U+0A7F` Pass | Natural everyday greeting |
+| **What is your name?** | `ਤੁਹਾਡਾ ਨਾਮ ਕੀ ਹੈ?` | `U+0A00`–`U+0A7F` Pass | Authentic formal inquiry |
+| **Where are you going?** | `ਤੁਸੀਂ ਕਿੱਥੇ ਜਾ ਰਹੇ ਹੋ?` | `U+0A00`–`U+0A7F` Pass | Accurate continuous tense |
+| **The weather is very good today.** | `ਅੱਜ ਮੌਸਮ ਬਹੁਤ ਚੰਗਾ ਹੈ।` | `U+0A00`–`U+0A7F` Pass | Accurate adjective and copula |
+| **I am learning Punjabi language.** | `ਮੈਂ ਪੰਜਾਬੀ ਭਾਸ਼ਾ ਸਿੱਖ ਰਿਹਾ ਹਾਂ।` | `U+0A00`–`U+0A7F` Pass | Correct grammatical agreement |
+| **Speak slowly.** | `ਹੌਲੀ ਬੋਲੋ।` | `U+0A00`–`U+0A7F` Pass | Imperative with Indic Danda |
+| **Take care of yourself.** | `ਆਪਣਾ ਖਿਆਲ ਰੱਖਣਾ।` | `U+0A00`–`U+0A7F` Pass | Courteous closing expression |
+
+---
+
+## 11. Interactive Gradio Demo App & Feedback Loop
+
+Launch the interactive web UI:
 ```bash
-make app
-# or:
 python app/app.py
 ```
-- Includes English translation, beam search slider, and an interactive **"Suggest a Better Translation"** feedback section.
-- Submitted corrections are validated (must contain Devanagari script, input lengths sanitized) and logged to `data/feedback/corrections.jsonl`.
-- To convert collected feedback into training data:
+- Access at `http://localhost:7860`.
+- Features English text input, beam search width control (1 to 8), and Gurmukhi typography styling (`Noto Sans Gurmukhi`, `Raavi`).
+- Includes an interactive **"Suggest a Better Translation"** feedback accordion for native speakers.
+- Submitted corrections are verified to contain Gurmukhi characters and saved to `data/feedback/corrections.jsonl`.
+- Convert collected corrections into training data via:
   ```bash
   python scripts/feedback_to_dataset.py
   ```
-  This creates `data/processed/feedback_pairs.csv` with `source=feedback` and `verified=false`, ready for native speaker review.
-
----
-
-## Deploying to Hugging Face Spaces
-To deploy the Gradio app to Hugging Face Spaces:
-1. Create a new Space on [Hugging Face](https://huggingface.co/new-space) selecting the **Gradio** SDK.
-2. Select hardware: **CPU Basic** (free) or **T4 GPU** for faster generation.
-3. Push the repository files to the Space. Set the Space entrypoint to `app/app.py` in `README.md` frontmatter:
-   ```yaml
-   ---
-   title: English To Haryanvi MT
-   emoji: 🌾
-   colorFrom: yellow
-   colorTo: green
-   sdk: gradio
-   app_file: app/app.py
-   pinned: false
-   ---
-   ```
-4. If using fine-tuned LoRA weights, either:
-   - Export merged weights via `python src/hrmt/translate.py --merge-to models/haryanvi_nllb_merged` and push to the Space or Hugging Face Hub, OR
-   - Upload the `best_adapter` folder and set `output_dir: runs/checkpoints` in `configs/default.yaml`.
-
----
-
-## Google Colab / Kaggle Workflow
-A ready-to-run Jupyter notebook is provided in [notebooks/colab_train.ipynb](file:///c:/Users/rohit/Haryanaboyz/notebooks/colab_train.ipynb):
-1. Open the notebook in Google Colab.
-2. Select a GPU runtime (`Runtime` $\to$ `Change runtime type` $\to$ `T4 GPU`).
-3. Run the cells sequentially to mount Google Drive, install dependencies, run the data build pipeline, fine-tune the model, evaluate against the baseline, and export merged checkpoints.

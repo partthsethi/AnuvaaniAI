@@ -7,6 +7,32 @@ import pandas as pd
 
 
 GURMUKHI_REGEX = re.compile(r"[\u0A00-\u0A7F]")
+DEVANAGARI_REGEX = re.compile(r"[\u0900-\u097F]")
+LATIN_REGEX = re.compile(r"[a-zA-Z]")
+
+
+def validate_script(text: str, lang: str) -> bool:
+    """Validate that text contains characters matching the expected script for the language.
+
+    Args:
+        text: Input string.
+        lang: Language identifier ('English', 'Hindi', 'Punjabi', 'hin_Deva', etc.)
+
+    Returns:
+        True if valid script characters are found (or not strictly constrained).
+    """
+    if not text:
+        return False
+    from hrmt.config import resolve_lang_code
+    code = resolve_lang_code(lang)
+    if code == "hin_Deva":
+        return bool(DEVANAGARI_REGEX.search(text))
+    elif code == "pan_Guru":
+        return bool(GURMUKHI_REGEX.search(text))
+    elif code == "eng_Latn":
+        return bool(LATIN_REGEX.search(text))
+    return True
+
 
 
 class DataValidationError(ValueError):

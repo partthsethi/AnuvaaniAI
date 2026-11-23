@@ -1,18 +1,25 @@
-# English → Punjabi (Gurmukhi) Neural Machine Translation
+# Anuvaani AI - Multilingual Neural Machine Translation (Hindi, English, Punjabi)
 
-An end-to-end neural machine translation (NMT) system for translating English sentences into Punjabi written in the **Gurmukhi script** (`\u0A00`–`\u0A7F`), built on `facebook/nllb-200-distilled-600M` with parameter-efficient fine-tuning (LoRA), robust Unicode preprocessing, and dataset integration with AI4Bharat Samanantar.
+An end-to-end multilingual neural machine translation (NMT) system supporting **Hindi (हिन्दी)**, **English**, and **Punjabi (ਪੰਜਾਬੀ)** in authentic **Devanagari** (`\u0900`–`\u097F`) and **Gurmukhi** (`\u0A00`–`\u0A7F`) scripts, built on `facebook/nllb-200-distilled-600M` with dynamic bidirectional routing, robust Unicode preprocessing, on-screen virtual keyboards, and interactive Dark/Light web interface.
 
 ---
 
 ## 1. Project Overview & Architectural Highlights
 
-- **Target Language & Script**: Punjabi in authentic **Gurmukhi script** (FLORES-200 / NLLB code: `pan_Guru`).
-- **Base Model**: `facebook/nllb-200-distilled-600M` (Sequence-to-Sequence transformer with native subword vocabulary for Gurmukhi script and token ID `256138`).
-- **Fine-Tuning Method**: Parameter-Efficient Fine-Tuning (PEFT) with LoRA ($r=16, \alpha=32, \text{dropout}=0.05$, target modules: `q_proj, k_proj, v_proj, out_proj`).
-- **Dataset Integration**: AI4Bharat Samanantar (`pa` subset) with dedicated streaming / downloading tools, plus support for BPCC and Anuvaad.
-- **Data Preprocessing**: Unicode NFC normalization, zero-width character stripping, Indic Danda punctuation canonicalization (`|` $\to$ `।`, `||` $\to$ `॥`), length ratio filtering ($\le 3.5$), exact & near-duplicate fingerprint deduplication, and strictly disjoint 80/10/10 train/val/test splitting.
-- **Evaluation**: Corpus-level chrF++ (`word_order=2`) and BLEU via `sacrebleu`, sentence-level evaluation, automated error analysis across 6 error buckets, and native speaker human evaluation export.
-- **Inference & UI**: Python API, CLI interface, standalone LoRA weight merger, and interactive Gradio web application with Gurmukhi typography and a native speaker correction feedback loop.
+- **Supported Languages & Scripts**:
+  - **Hindi**: `hin_Deva` in authentic **Devanagari script** (`\u0900`–`\u097F`, token ID `256068`).
+  - **English**: `eng_Latn` in Latin script (token ID `256047`).
+  - **Punjabi**: `pan_Guru` in authentic **Gurmukhi script** (`\u0A00`–`\u0A7F`, token ID `256138`).
+- **All Bidirectional Translation Pairs**:
+  - Hindi ➔ English & English ➔ Hindi
+  - English ➔ Punjabi & Punjabi ➔ English
+  - Hindi ➔ Punjabi & Punjabi ➔ Hindi
+- **Base Model**: `facebook/nllb-200-distilled-600M` (Sequence-to-Sequence transformer with native multilingual subword vocabulary).
+- **Web Interface & UI**:
+  - Interactive Gradio web application with dynamic source & target language dropdowns and instant ⇄ Swap button.
+  - **Dark 🌙 / Light ☀️ Theme Toggle**: Instant client-side switching with custom CSS typography for Devanagari, Gurmukhi, and Latin.
+  - **Virtual Keyboards for Every Language**: Interactive on-screen typing for Hindi (Swar, Matras, Vyanjan, Numerals), Punjabi (Swar, Matras, Vyanjan, Pair Bindi, Numerals), and English (QWERTY layout).
+  - **Script-Aware Feedback Loop**: Multi-language feedback collector verifying appropriate script (Devanagari, Gurmukhi, Latin) logged to `data/feedback/corrections.jsonl`.
 
 ---
 
@@ -250,17 +257,20 @@ The following translations were generated directly by the NLLB-200 engine config
 
 ---
 
-## 11. Interactive Gradio Demo App & Feedback Loop
+## 11. Interactive Gradio Demo App & Multilingual Features
 
 Launch the interactive web UI:
 ```bash
 python app/app.py
 ```
 - Access at `http://localhost:7860`.
-- Features English text input, beam search width control (1 to 8), and Gurmukhi typography styling (`Noto Sans Gurmukhi`, `Raavi`).
-- Includes an interactive **"Suggest a Better Translation"** feedback accordion for native speakers.
-- Submitted corrections are verified to contain Gurmukhi characters and saved to `data/feedback/corrections.jsonl`.
-- Convert collected corrections into training data via:
-  ```bash
-  python scripts/feedback_to_dataset.py
-  ```
+- **Dynamic Language Selection**: Choose any combination of English, Hindi, and Punjabi, or click **⇄ Swap** to reverse directions instantly.
+- **Theme Switcher**: Instant **☀️ Light / 🌙 Dark** theme toggling.
+- **On-Screen Virtual Keyboards**:
+  - **Hindi (Devanagari)**: Swar (स्वर), Matras & Diacritics (मात्राएँ), Vyanjan (व्यंजन), Numerals & Punctuation.
+  - **Punjabi (Gurmukhi)**: Swar (ਸਵਰ), Matras (ਮਾਤਰਾਵਾਂ), Vyanjan (ਵਿਅੰਜਨ), Pair Bindi (ਪੈਰ ਬਿੰਦੀ), Numerals.
+  - **English (Latin)**: Full QWERTY layout with numbers and punctuation.
+  - Single-click character insertion directly into the input text box at cursor position with zero latency.
+- **Script-Aware Feedback Loop**:
+  - Validates user corrections against target language script (Devanagari for Hindi, Gurmukhi for Punjabi, Latin for English).
+  - Saved to `data/feedback/corrections.jsonl`.

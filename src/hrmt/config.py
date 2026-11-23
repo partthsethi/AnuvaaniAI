@@ -121,6 +121,90 @@ def _init_dataclass(cls: Any, d: Optional[Dict[str, Any]] = None) -> Any:
     return cls(**filtered)
 
 
+# Supported Languages & Language Mapping
+SUPPORTED_LANGUAGES: Dict[str, Dict[str, Any]] = {
+    "English": {
+        "name": "English",
+        "nllb_code": "eng_Latn",
+        "iso": "en",
+        "script": "Latin",
+        "char_regex": r"[a-zA-Z]",
+        "danda_punct": False,
+        "sample": "Where are you going?",
+        "placeholder": "Enter English text here...",
+    },
+    "Hindi": {
+        "name": "Hindi",
+        "nllb_code": "hin_Deva",
+        "iso": "hi",
+        "script": "Devanagari",
+        "char_regex": r"[\u0900-\u097F]",
+        "danda_punct": True,
+        "sample": "आप कहाँ जा रहे हैं?",
+        "placeholder": "यहाँ हिन्दी में लिखें...",
+    },
+    "Punjabi": {
+        "name": "Punjabi",
+        "nllb_code": "pan_Guru",
+        "iso": "pa",
+        "script": "Gurmukhi",
+        "char_regex": r"[\u0A00-\u0A7F]",
+        "danda_punct": True,
+        "sample": "ਤੁਸੀਂ ਕਿੱਥੇ ਜਾ ਰਹੇ ਹੋ?",
+        "placeholder": "ਇੱਥੇ ਪੰਜਾਬੀ ਵਿੱਚ ਲਿਖੋ...",
+    },
+}
+
+CODE_TO_LANG: Dict[str, str] = {
+    "eng_Latn": "English",
+    "hin_Deva": "Hindi",
+    "pan_Guru": "Punjabi",
+    "en": "English",
+    "hi": "Hindi",
+    "pa": "Punjabi",
+    "hr": "Hindi",
+}
+
+NAME_TO_CODE: Dict[str, str] = {
+    "english": "eng_Latn",
+    "hindi": "hin_Deva",
+    "punjabi": "pan_Guru",
+    "en": "eng_Latn",
+    "hi": "hin_Deva",
+    "pa": "pan_Guru",
+    "eng_latn": "eng_Latn",
+    "hin_deva": "hin_Deva",
+    "pan_guru": "pan_Guru",
+}
+
+
+def resolve_lang_code(identifier: str) -> str:
+    """Resolve language name, ISO code, or NLLB code to official NLLB code."""
+    clean = str(identifier).strip()
+    clean_lower = clean.lower()
+    if clean_lower in NAME_TO_CODE:
+        return NAME_TO_CODE[clean_lower]
+    for lang_info in SUPPORTED_LANGUAGES.values():
+        if clean == lang_info["nllb_code"]:
+            return lang_info["nllb_code"]
+    return clean
+
+
+def resolve_lang_name(identifier: str) -> str:
+    """Resolve identifier to standard display name ('English', 'Hindi', 'Punjabi')."""
+    code = resolve_lang_code(identifier)
+    return CODE_TO_LANG.get(code, identifier.capitalize())
+
+
+def resolve_lang_iso(identifier: str) -> str:
+    """Resolve identifier to two-letter ISO code ('en', 'hi', 'pa')."""
+    name = resolve_lang_name(identifier)
+    if name in SUPPORTED_LANGUAGES:
+        return SUPPORTED_LANGUAGES[name]["iso"]
+    code = resolve_lang_code(identifier)
+    return code.split("_")[0] if "_" in code else code
+
+
 def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
     """Load configuration from a YAML file into an AppConfig instance.
 
