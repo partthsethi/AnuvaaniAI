@@ -14,7 +14,7 @@ def test_default_config_loading():
     # Model checks
     assert config.model.name_or_path == "facebook/nllb-200-distilled-600M"
     assert config.model.src_lang == "eng_Latn"
-    assert config.model.tgt_lang == "hin_Deva"
+    assert config.model.tgt_lang == "pan_Guru"
     assert config.model.max_source_length == 128
     assert config.model.max_target_length == 128
 

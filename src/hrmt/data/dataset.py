@@ -46,15 +46,19 @@ def preprocess_batch(
     max_source_length: int = 128,
     max_target_length: int = 128,
     src_lang: str = "eng_Latn",
-    tgt_lang: str = "hin_Deva",
+    tgt_lang: str = "pan_Guru",
 ) -> Dict[str, Any]:
-    """Tokenize source (English) and target (Haryanvi) sequences."""
+    """Tokenize source (English) and target (Punjabi) sequences."""
     # Ensure source lang tag
     if hasattr(tokenizer, "src_lang"):
         tokenizer.src_lang = src_lang
 
-    inputs = batch["en"]
-    targets = batch["hr"]
+    inputs = batch["english"] if "english" in batch else batch["en"]
+    targets = (
+        batch["punjabi"]
+        if "punjabi" in batch
+        else (batch["pa"] if "pa" in batch else batch["hr"])
+    )
 
     # Tokenize source
     model_inputs = tokenizer(

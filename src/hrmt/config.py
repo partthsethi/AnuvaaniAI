@@ -10,7 +10,7 @@ import yaml
 class ModelConfig:
     name_or_path: str = "facebook/nllb-200-distilled-600M"
     src_lang: str = "eng_Latn"
-    tgt_lang: str = "hin_Deva"
+    tgt_lang: str = "pan_Guru"
     max_source_length: int = 128
     max_target_length: int = 128
 
@@ -66,7 +66,7 @@ class SmokeTestConfig:
 
 @dataclass
 class DataConfig:
-    placeholder_path: str = "data/placeholder/placeholder_pairs_NOT_FOR_TRAINING.csv"
+    placeholder_path: str = "data/placeholder/placeholder_pairs_punjabi.csv"
     raw_dir: str = "data/raw"
     processed_dir: str = "data/processed"
     feedback_path: str = "data/feedback/corrections.jsonl"

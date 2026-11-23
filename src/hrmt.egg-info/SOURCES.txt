@@ -2,6 +2,11 @@ README.md
 pyproject.toml
 src/hrmt/__init__.py
 src/hrmt/config.py
+src/hrmt/evaluate.py
+src/hrmt/model.py
+src/hrmt/train.py
+src/hrmt/translate.py
+src/hrmt/utils.py
 src/hrmt.egg-info/PKG-INFO
 src/hrmt.egg-info/SOURCES.txt
 src/hrmt.egg-info/dependency_links.txt
@@ -9,9 +14,15 @@ src/hrmt.egg-info/requires.txt
 src/hrmt.egg-info/top_level.txt
 src/hrmt/data/__init__.py
 src/hrmt/data/build.py
+src/hrmt/data/dataset.py
 src/hrmt/data/normalize.py
 src/hrmt/data/schema.py
 tests/test_build.py
 tests/test_config.py
+tests/test_evaluate.py
+tests/test_feedback.py
+tests/test_model.py
 tests/test_normalize.py
 tests/test_schema.py
+tests/test_train.py
+tests/test_translate.py

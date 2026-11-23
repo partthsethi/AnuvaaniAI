@@ -30,7 +30,7 @@ def main():
     )
 
     print("\n========================= Evaluation Results =========================")
-    print(f"{'Metric':<15} | {'Baseline (NLLB Base)':<20} | {'Fine-Tuned HRMT':<20} | {'Delta':<10}")
+    print(f"{'Metric':<15} | {'Baseline (NLLB Base)':<20} | {'Fine-Tuned Punjabi MT':<22} | {'Delta':<10}")
     print("-" * 75)
     print(
         f"{'chrF++':<15} | {metrics['baseline']['chrf_pp']:<20.2f} | "

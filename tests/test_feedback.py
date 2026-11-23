@@ -1,4 +1,4 @@
-"""Unit tests for Gradio feedback processing and dataset conversion."""
+"""Unit tests for Gradio feedback processing and dataset conversion for Punjabi."""
 
 import json
 from pathlib import Path
@@ -28,14 +28,14 @@ def test_submit_correction_and_convert(tmp_path, monkeypatch):
     assert "Error" in res_empty
 
     # 2. Test Latin-only correction rejection
-    res_latin = submit_correction("How are you?", "कुकर सै?", "kade jaa rahya sai?")
-    assert "Devanagari script" in res_latin
+    res_latin = submit_correction("How are you?", "ਤੁਸੀਂ ਕਿਵੇਂ ਹੋ?", "tussi kithe jaa rahe ho?")
+    assert "Gurmukhi script" in res_latin
 
     # 3. Test valid correction
     res_valid = submit_correction(
         "Where are you going?",
-        "कहाँ जा रहे हो?",
-        "कड़े जा रह्या सै?",
+        "ਤੁਸੀਂ ਕਿੱਥੇ ਜਾਂਦੇ ਹੋ?",
+        "ਤੁਸੀਂ ਕਿੱਥੇ ਜਾ ਰਹੇ ਹੋ?",
     )
     assert "Thank you" in res_valid
     assert fb_file.exists()
@@ -45,7 +45,7 @@ def test_submit_correction_and_convert(tmp_path, monkeypatch):
     df = convert_feedback_to_dataset(fb_file, out_csv, format="csv")
 
     assert len(df) == 1
-    assert df.iloc[0]["en"] == "Where are you going?"
-    assert df.iloc[0]["hr"] == "कड़े जा रह्या सै?"
+    assert df.iloc[0]["english"] == "Where are you going?"
+    assert df.iloc[0]["punjabi"] == "ਤੁਸੀਂ ਕਿੱਥੇ ਜਾ ਰਹੇ ਹੋ?"
     assert df.iloc[0]["source"] == "feedback"
     assert df.iloc[0]["verified"] is False or df.iloc[0]["verified"] == False

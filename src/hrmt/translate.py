@@ -1,4 +1,4 @@
-"""Inference API and CLI for English -> Haryanvi translation."""
+"""Inference API and CLI for English -> Punjabi translation."""
 
 import argparse
 from pathlib import Path
@@ -13,29 +13,29 @@ from peft import PeftModel
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from hrmt.config import load_config
-from hrmt.data.normalize import normalize_text
+from hrmt.data.normalize import normalize_text, strip_corrupted_characters, strip_zero_width
 from hrmt.model import get_target_lang_id
 from hrmt.utils import get_device, setup_logger
 
 logger = setup_logger(__name__)
 
 
-class HaryanviTranslator:
-    """Production inference engine for English to Haryanvi translation."""
+class PunjabiTranslator:
+    """Production inference engine for English to Punjabi (Gurmukhi) translation."""
 
     def __init__(
         self,
         model_name_or_path: str = "facebook/nllb-200-distilled-600M",
         adapter_path: Optional[Union[str, Path]] = None,
         src_lang: str = "eng_Latn",
-        tgt_lang: str = "hin_Deva",
+        tgt_lang: str = "pan_Guru",
         device: Optional[Union[str, torch.device]] = None,
     ):
         self.src_lang = src_lang
         self.tgt_lang = tgt_lang
         self.device = torch.device(device) if device else get_device()
 
-        logger.info("Initializing HaryanviTranslator on device: %s", self.device)
+        logger.info("Initializing PunjabiTranslator on device: %s (tgt: %s)", self.device, self.tgt_lang)
 
         # 1. Load Tokenizer
         tokenizer_source = adapter_path if (adapter_path and Path(adapter_path).exists() and (Path(adapter_path) / "tokenizer_config.json").exists()) else model_name_or_path
@@ -71,7 +71,7 @@ class HaryanviTranslator:
         max_length: int = 128,
         batch_size: int = 16,
     ) -> Union[str, List[str]]:
-        """Translate English text or list of texts to colloquial Haryanvi.
+        """Translate English text or list of texts to Punjabi (Gurmukhi script).
 
         Args:
             text: A single string or list of English strings.
@@ -80,45 +80,65 @@ class HaryanviTranslator:
             batch_size: Batch size for multiple sentences.
 
         Returns:
-            Translated Haryanvi string or list of strings.
+            Translated Punjabi string or list of strings.
         """
         is_single = isinstance(text, str)
-        inputs_list = [text] if is_single else text
+        raw_inputs = [text] if is_single else text
 
-        if not inputs_list:
+        if not raw_inputs:
             return "" if is_single else []
 
-        # Pre-normalize input English
-        cleaned_inputs = [normalize_text(t, lang="en") for t in inputs_list]
-        translations: List[str] = []
+        # Validate, sanitize and pre-normalize input English
+        cleaned_inputs: List[str] = []
+        for t in raw_inputs:
+            if not t or not str(t).strip():
+                cleaned_inputs.append("")
+                continue
+            cleaned = str(t).strip()
+            cleaned = strip_zero_width(cleaned)
+            cleaned = strip_corrupted_characters(cleaned)
+            # Bound excessive single-sentence input length
+            if len(cleaned) > 1000:
+                cleaned = cleaned[:1000]
+            cleaned_inputs.append(normalize_text(cleaned, lang="en"))
 
+        translations: List[str] = []
         self.tokenizer.src_lang = self.src_lang
 
         for i in range(0, len(cleaned_inputs), batch_size):
             batch = cleaned_inputs[i : i + batch_size]
-            encoded = self.tokenizer(
-                batch,
-                return_tensors="pt",
-                padding=True,
-                truncation=True,
-                max_length=max_length,
-            )
-            if hasattr(encoded, "to"):
-                encoded = encoded.to(self.device)
-            elif isinstance(encoded, dict):
-                encoded = {k: v.to(self.device) if hasattr(v, "to") else v for k, v in encoded.items()}
+            # Identify indices with empty inputs
+            non_empty_indices = [idx for idx, b in enumerate(batch) if b]
+            non_empty_batch = [batch[idx] for idx in non_empty_indices]
 
-            with torch.no_grad():
-                generated_tokens = self.model.generate(
-                    **encoded,
-                    forced_bos_token_id=self.forced_bos_token_id,
-                    num_beams=num_beams,
+            batch_results = ["" for _ in range(len(batch))]
+
+            if non_empty_batch:
+                encoded = self.tokenizer(
+                    non_empty_batch,
+                    return_tensors="pt",
+                    padding=True,
+                    truncation=True,
                     max_length=max_length,
                 )
+                if hasattr(encoded, "to"):
+                    encoded = encoded.to(self.device)
+                elif isinstance(encoded, dict):
+                    encoded = {k: v.to(self.device) if hasattr(v, "to") else v for k, v in encoded.items()}
 
-            decoded = self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
-            for d in decoded:
-                translations.append(normalize_text(d, lang="hr"))
+                with torch.no_grad():
+                    generated_tokens = self.model.generate(
+                        **encoded,
+                        forced_bos_token_id=self.forced_bos_token_id,
+                        num_beams=num_beams,
+                        max_length=max_length,
+                    )
+
+                decoded = self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
+                for orig_idx, d in zip(non_empty_indices, decoded):
+                    batch_results[orig_idx] = normalize_text(d, lang="pa")
+
+            translations.extend(batch_results)
 
         return translations[0] if is_single else translations
 
@@ -139,8 +159,12 @@ class HaryanviTranslator:
         logger.info("Exported standalone model to: %s", out_p)
 
 
+# Backward-compatible alias for existing imports
+HaryanviTranslator = PunjabiTranslator
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Translate English text to Haryanvi.")
+    parser = argparse.ArgumentParser(description="Translate English text to Punjabi (Gurmukhi).")
     parser.add_argument("text", type=str, nargs="?", default=None, help="English text to translate")
     parser.add_argument("--batch", nargs="+", help="Batch of English texts to translate")
     parser.add_argument("--adapter-path", type=str, default=None, help="Path to fine-tuned LoRA adapter")
@@ -156,7 +180,7 @@ def main():
         if candidate.exists():
             adapter_path = str(candidate)
 
-    translator = HaryanviTranslator(
+    translator = PunjabiTranslator(
         model_name_or_path=config.model.name_or_path,
         adapter_path=adapter_path,
         src_lang=config.model.src_lang,
@@ -171,17 +195,17 @@ def main():
     if args.text:
         translation = translator.translate(args.text, num_beams=args.num_beams)
         print("\nEnglish: ", args.text)
-        print("Haryanvi:", translation)
+        print("Punjabi:", translation)
     elif args.batch:
         results = translator.translate(args.batch, num_beams=args.num_beams)
         print("\nBatch Translations:")
-        for en, hr in zip(args.batch, results):
-            print(f"  [EN]: {en}\n  [HR]: {hr}\n")
+        for en, pa in zip(args.batch, results):
+            print(f"  [EN]: {en}\n  [PA]: {pa}\n")
     else:
         # Default sample
         sample = "Where are you going?"
         res = translator.translate(sample, num_beams=args.num_beams)
-        print(f"\nDefault sample translation:\n[EN]: {sample}\n[HR]: {res}")
+        print(f"\nDefault sample translation:\n[EN]: {sample}\n[PA]: {res}")
 
 
 if __name__ == "__main__":

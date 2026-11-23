@@ -12,7 +12,7 @@ logger = setup_logger(__name__)
 def load_tokenizer(
     model_name_or_path: str,
     src_lang: str = "eng_Latn",
-    tgt_lang: str = "hin_Deva",
+    tgt_lang: str = "pan_Guru",
 ):
     """Load NLLB/HuggingFace tokenizer and configure language tags."""
     from transformers import AutoTokenizer
@@ -26,7 +26,7 @@ def load_tokenizer(
     return tokenizer
 
 
-def get_target_lang_id(tokenizer: Any, tgt_lang: str = "hin_Deva") -> int:
+def get_target_lang_id(tokenizer: Any, tgt_lang: str = "pan_Guru") -> int:
     """Retrieve target language token ID for forced_bos_token_id."""
     if hasattr(tokenizer, "lang_code_to_id") and isinstance(tokenizer.lang_code_to_id, dict):
         if tgt_lang in tokenizer.lang_code_to_id:

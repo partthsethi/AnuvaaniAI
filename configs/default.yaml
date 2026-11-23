@@ -1,7 +1,7 @@
 model:
   name_or_path: "facebook/nllb-200-distilled-600M"
   src_lang: "eng_Latn"
-  tgt_lang: "hin_Deva"
+  tgt_lang: "pan_Guru"
   max_source_length: 128
   max_target_length: 128
 
@@ -51,7 +51,7 @@ smoke_test:
   eval_steps: 10
 
 data:
-  placeholder_path: "data/placeholder/placeholder_pairs_NOT_FOR_TRAINING.csv"
+  placeholder_path: "data/placeholder/placeholder_pairs_punjabi.csv"
   raw_dir: "data/raw"
   processed_dir: "data/processed"
   feedback_path: "data/feedback/corrections.jsonl"

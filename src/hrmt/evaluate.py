@@ -23,7 +23,7 @@ def generate_translations(
     model: Any,
     tokenizer: Any,
     texts: List[str],
-    tgt_lang: str = "hin_Deva",
+    tgt_lang: str = "pan_Guru",
     batch_size: int = 8,
     num_beams: int = 4,
     max_length: int = 128,
@@ -112,10 +112,12 @@ def perform_error_analysis(
     examples_by_bucket: Dict[str, List[Dict[str, Any]]] = {k: [] for k in buckets}
 
     for _, row in worst_df.iterrows():
-        en_words = len(row["en"].split())
+        src_text = row["english"] if "english" in row else row["en"]
+        tgt_text = row["punjabi"] if "punjabi" in row else (row["pa"] if "pa" in row else row["hr"])
+        en_words = len(str(src_text).split())
         sample_meta = {
-            "en": row["en"],
-            "ref": row["hr"],
+            "en": src_text,
+            "ref": tgt_text,
             "finetuned": row["finetuned_output"],
             "chrf": row["finetuned_chrf"],
         }
@@ -133,12 +135,12 @@ def perform_error_analysis(
             if len(examples_by_bucket["long_sentences (> 15 words)"]) < 3:
                 examples_by_bucket["long_sentences (> 15 words)"].append(sample_meta)
 
-        if "?" in row["en"]:
+        if "?" in str(src_text):
             buckets["questions (contains '?')"] += 1
             if len(examples_by_bucket["questions (contains '?')"]) < 3:
                 examples_by_bucket["questions (contains '?')"].append(sample_meta)
 
-        if re.search(r"\d+", row["en"]):
+        if re.search(r"\d+", str(src_text)):
             buckets["contains_numbers (digits)"] += 1
             if len(examples_by_bucket["contains_numbers (digits)"]) < 3:
                 examples_by_bucket["contains_numbers (digits)"].append(sample_meta)
@@ -165,13 +167,18 @@ def export_human_eval_sheet(
     n = min(len(df), sample_size)
     sampled = df.sample(n=n, random_state=seed).reset_index(drop=True)
 
+    src_col = "english" if "english" in sampled.columns else "en"
+    tgt_col = "punjabi" if "punjabi" in sampled.columns else ("pa" if "pa" in sampled.columns else "hr")
+
     sheet_df = pd.DataFrame({
         "id": range(1, n + 1),
-        "en": sampled["en"],
-        "reference_hr": sampled["hr"],
+        "en": sampled[src_col],
+        "reference_hr": sampled[tgt_col],
+        "reference_punjabi": sampled[tgt_col],
         "model_output": sampled["finetuned_output"],
         "fluency_1_to_5": ["" for _ in range(n)],
         "adequacy_1_to_5": ["" for _ in range(n)],
+        "sounds_punjabi_y_n": ["" for _ in range(n)],
         "sounds_haryanvi_y_n": ["" for _ in range(n)],
         "comments": ["" for _ in range(n)],
     })
@@ -199,8 +206,10 @@ def evaluate(
         raise FileNotFoundError(f"Test split not found at: {test_path}")
 
     test_df = pd.read_csv(test_path, encoding="utf-8")
-    english_texts = test_df["en"].tolist()
-    reference_texts = test_df["hr"].tolist()
+    src_col = "english" if "english" in test_df.columns else "en"
+    tgt_col = "punjabi" if "punjabi" in test_df.columns else ("pa" if "pa" in test_df.columns else "hr")
+    english_texts = test_df[src_col].tolist()
+    reference_texts = test_df[tgt_col].tolist()
 
     logger.info("Evaluating on %d test samples from '%s'...", len(test_df), test_path)
 
@@ -233,7 +242,23 @@ def evaluate(
     if Path(ad_path).exists():
         adapter_cfg_file = Path(ad_path) / "adapter_config.json"
         if adapter_cfg_file.exists():
-            finetuned_model = PeftModel.from_pretrained(base_model, str(ad_path)).to(device)
+            try:
+                with open(adapter_cfg_file, "r", encoding="utf-8") as f:
+                    ad_cfg = json.load(f)
+                ad_base = ad_cfg.get("base_model_name_or_path")
+                if ad_base and ad_base != config.model.name_or_path and adapter_path is None:
+                    logger.warning(
+                        "Adapter at '%s' was trained on '%s' (current base is '%s'). Skipping adapter fallback.",
+                        ad_path,
+                        ad_base,
+                        config.model.name_or_path,
+                    )
+                    finetuned_model = base_model
+                else:
+                    finetuned_model = PeftModel.from_pretrained(base_model, str(ad_path)).to(device)
+            except Exception as e:
+                logger.warning("Could not load adapter from '%s': %s. Using base model.", ad_path, e)
+                finetuned_model = base_model
         else:
             finetuned_model = AutoModelForSeq2SeqLM.from_pretrained(str(ad_path)).to(device)
     else:
@@ -264,8 +289,11 @@ def evaluate(
 
     # 5. Build Comparison DataFrame
     results_df = pd.DataFrame({
+        "english": english_texts,
+        "punjabi": reference_texts,
         "en": english_texts,
         "hr": reference_texts,
+        "pa": reference_texts,
         "baseline_output": baseline_preds,
         "finetuned_output": finetuned_preds,
         "baseline_chrf": baseline_chrf,

@@ -1,4 +1,4 @@
-"""Unit tests for dataset building, deduplication, and leakage-free splitting."""
+"""Unit tests for dataset building, deduplication, and leakage-free splitting for Punjabi MT."""
 
 from pathlib import Path
 import pandas as pd
@@ -16,7 +16,7 @@ from hrmt.data.build import (
 @pytest.fixture
 def sample_pairs_df():
     data = [
-        {"en": f"English sentence number {i}", "hr": f"हरियाणवी वाक्य संख्या {i}", "source": "test", "verified": True}
+        {"english": f"English sentence number {i}", "punjabi": f"ਪੰਜਾਬੀ ਵਾਕ ਨੰਬਰ {i}", "source": "test", "verified": True}
         for i in range(1, 31)
     ]
     return pd.DataFrame(data)
@@ -33,9 +33,10 @@ def test_no_train_test_overlap(sample_pairs_df):
         seed=42,
     )
 
-    train_en = set(train_df["en"])
-    val_en = set(val_df["en"])
-    test_en = set(test_df["en"])
+    src_col = "english" if "english" in train_df.columns else "en"
+    train_en = set(train_df[src_col])
+    val_en = set(val_df[src_col])
+    test_en = set(test_df[src_col])
 
     assert len(train_en.intersection(test_en)) == 0, "Train-test leakage detected!"
     assert len(train_en.intersection(val_en)) == 0, "Train-val leakage detected!"
@@ -53,15 +54,15 @@ def test_split_determinism(sample_pairs_df):
     pd.testing.assert_frame_equal(v1, v2)
     pd.testing.assert_frame_equal(s1, s2)
 
-    # Different seed should shuffle differently
-    assert not t1["en"].equals(t3["en"])
+    src_col = "english" if "english" in t1.columns else "en"
+    assert not t1[src_col].equals(t3[src_col])
 
 
 def test_deduplication():
     """Exact and near duplicates should be detected and filtered."""
     df = pd.DataFrame({
-        "en": ["Where are you going?", "Where are you going?", "Where are you going?"],
-        "hr": ["कड़े जा रह्या सै?", "कड़े जा रह्या सै?", "कड़े जा रह्या सै ।"],
+        "english": ["Where are you going?", "Where are you going?", "Where are you going?"],
+        "punjabi": ["ਤੁਸੀਂ ਕਿੱਥੇ ਜਾ ਰਹੇ ਹੋ?", "ਤੁਸੀਂ ਕਿੱਥੇ ਜਾ ਰਹੇ ਹੋ?", "ਤੁਸੀਂ ਕਿੱਥੇ ਜਾ ਰਹੇ ਹੋ ।"],
         "source": ["test", "test", "test"],
         "verified": [True, True, True],
     })
@@ -73,21 +74,22 @@ def test_deduplication():
 def test_length_and_ratio_filter():
     """Sentences with extreme length ratios should be filtered out."""
     df = pd.DataFrame({
-        "en": [
+        "english": [
             "Hi.",
             "This is a reasonably matched English sentence.",
             "One word.",
         ],
-        "hr": [
-            "राम राम।",
-            "यो एक सही हरियाणवी वाक्य सै।",
-            "यो घणा लांबा हरियाणवी वाक्य सै जिसके भीतर घणे सारे फालतू शब्द लिख राखे सै अनुपात बिगाड़न खातर।",
+        "punjabi": [
+            "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ।",
+            "ਇਹ ਇੱਕ ਸਹੀ ਪੰਜਾਬੀ ਵਾਕ ਹੈ।",
+            "ਇਹ ਬਹੁਤ ਲੰਮਾ ਪੰਜਾਬੀ ਵਾਕ ਹੈ ਜਿਸ ਵਿੱਚ ਬਹੁਤ ਸਾਰੇ ਫਾਲਤੂ ਸ਼ਬਦ ਅਨੁਪਾਤ ਵਿਗਾੜਨ ਲਈ ਲਿਖੇ ਗਏ ਹਨ।",
         ],
     })
     filtered, dropped = filter_by_length_and_ratio(df, max_length_ratio=3.0)
     assert len(filtered) == 2
     assert dropped == 1
-    assert "One word." not in filtered["en"].values
+    src_col = "english" if "english" in filtered.columns else "en"
+    assert "One word." not in filtered[src_col].values
 
 
 def test_build_pipeline_runs_on_placeholder(tmp_path):
@@ -112,8 +114,9 @@ def test_build_pipeline_runs_on_placeholder(tmp_path):
     assert len(train_df) > 0
     assert len(val_df) > 0
     assert len(test_df) > 0
-    assert set(train_df["en"]).isdisjoint(set(test_df["en"]))
-    assert report["devanagari_coverage"]["unique_characters"] > 0
+    src_col = "english" if "english" in train_df.columns else "en"
+    assert set(train_df[src_col]).isdisjoint(set(test_df[src_col]))
+    assert report["gurmukhi_coverage"]["unique_characters"] > 0
 
 
 def test_build_pipeline_multiple_raw_files(tmp_path):
@@ -125,14 +128,14 @@ def test_build_pipeline_multiple_raw_files(tmp_path):
 
     # Write two distinct raw files
     part1 = pd.DataFrame({
-        "en": [f"English part one {i}" for i in range(10)],
-        "hr": [f"हरियाणवी भाग एक {i}" for i in range(10)],
+        "english": [f"English part one {i}" for i in range(10)],
+        "punjabi": [f"ਪੰਜਾਬੀ ਭਾਗ ਇੱਕ {i}" for i in range(10)],
         "source": ["p1"] * 10,
         "verified": [True] * 10,
     })
     part2 = pd.DataFrame({
-        "en": [f"English part two {i}" for i in range(10)],
-        "hr": [f"हरियाणवी भाग दो {i}" for i in range(10)],
+        "english": [f"English part two {i}" for i in range(10)],
+        "punjabi": [f"ਪੰਜਾਬੀ ਭਾਗ ਦੋ {i}" for i in range(10)],
         "source": ["p2"] * 10,
         "verified": [True] * 10,
     })

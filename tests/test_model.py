@@ -7,14 +7,14 @@ from hrmt.model import get_target_lang_id, print_trainable_parameters
 
 
 def test_get_target_lang_id():
-    """Verify target language ID lookup for NLLB tokenizer."""
+    """Verify target language ID lookup for NLLB tokenizer for Punjabi (pan_Guru)."""
     mock_tokenizer = MagicMock()
-    mock_tokenizer.lang_code_to_id = {"hin_Deva": 250004, "eng_Latn": 250001}
+    mock_tokenizer.lang_code_to_id = {"pan_Guru": 250020, "eng_Latn": 250001}
     mock_tokenizer.bos_token_id = None
     mock_tokenizer.convert_tokens_to_ids.return_value = -1
 
-    token_id = get_target_lang_id(mock_tokenizer, "hin_Deva")
-    assert token_id == 250004
+    token_id = get_target_lang_id(mock_tokenizer, "pan_Guru")
+    assert token_id == 250020
 
     with pytest.raises(ValueError, match="not recognized"):
         get_target_lang_id(mock_tokenizer, "non_existent_lang")

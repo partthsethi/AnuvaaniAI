@@ -1,4 +1,4 @@
-"""Text normalization and orthography unification for HRMT."""
+"""Text normalization and orthography unification for English -> Punjabi MT."""
 
 from pathlib import Path
 import re
@@ -13,25 +13,16 @@ ZERO_WIDTH_PATTERN = re.compile(r"[\u200B\u200C\u200D\uFEFF\u200E\u200F]")
 # Whitespace pattern
 WHITESPACE_PATTERN = re.compile(r"\s+")
 
-# Devanagari danda and double danda patterns
+# Corrupted control characters and Unicode replacement character
+CORRUPTED_CHAR_PATTERN = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\uFFFD]")
+
+# Indic danda and double danda patterns
 DOUBLE_DANDA_PATTERN = re.compile(r"(\|\||।।)")
 SINGLE_DANDA_PATTERN = re.compile(r"(\|)")
 
-# Canonical Devanagari Dandas
+# Canonical Indic Dandas (Standard across Gurmukhi and Devanagari in Unicode)
 DANDA = "\u0964"  # ।
 DOUBLE_DANDA = "\u0965"  # ॥
-
-# Nukta mapping: decomposed base char + nukta (\u093C) to precomposed NFC char
-DECOMPOSED_NUKTA_MAP = {
-    "\u0915\u093C": "\u0958",  # क़
-    "\u0916\u093C": "\u0959",  # ख़
-    "\u0917\u093C": "\u095A",  # ग़
-    "\u091C\u093C": "\u095B",  # ज़
-    "\u0921\u093C": "\u095C",  # ड़
-    "\u0922\u093C": "\u095D",  # ढ़
-    "\u092B\u093C": "\u095E",  # फ़
-    "\u092F\u093C": "\u095F",  # य़
-}
 
 
 def strip_zero_width(text: str) -> str:
@@ -44,21 +35,28 @@ def normalize_whitespace(text: str) -> str:
     return WHITESPACE_PATTERN.sub(" ", text).strip()
 
 
-def unify_devanagari_punctuation(text: str) -> str:
-    """Unify pipe characters into canonical Devanagari danda and double danda."""
-    # First handle double dandas / double pipes
+def strip_corrupted_characters(text: str) -> str:
+    """Remove control characters and Unicode replacement characters."""
+    return CORRUPTED_CHAR_PATTERN.sub("", text)
+
+
+def unify_indic_punctuation(text: str) -> str:
+    """Unify pipe characters into canonical Indic danda and double danda."""
+    # Handle double dandas / double pipes
     text = DOUBLE_DANDA_PATTERN.sub(DOUBLE_DANDA, text)
-    # Then handle single dandas / pipes
+    # Handle single dandas / pipes
     text = SINGLE_DANDA_PATTERN.sub(DANDA, text)
     # Ensure space before danda isn't excessive, but keep valid spacing
     text = re.sub(r"\s+([\u0964\u0965])", r" \1", text)
     return text
 
 
+# Backward-compatibility alias
+unify_devanagari_punctuation = unify_indic_punctuation
+
+
 def unify_nukta(text: str) -> str:
-    """Standardize Devanagari nukta representations into canonical NFC precomposed characters."""
-    for decomposed, precomposed in DECOMPOSED_NUKTA_MAP.items():
-        text = text.replace(decomposed, precomposed)
+    """Normalize text using Unicode NFC canonical composition."""
     return unicodedata.normalize("NFC", text)
 
 
@@ -86,7 +84,7 @@ def load_orthography_mapping(
 
 
 def apply_orthography_mapping(text: str, mapping: Dict[str, str]) -> str:
-    """Apply word-level orthography mapping for Haryanvi spelling variations."""
+    """Apply word-level orthography mapping for spelling variations."""
     if not mapping:
         return text
 
@@ -114,15 +112,15 @@ def apply_orthography_mapping(text: str, mapping: Dict[str, str]) -> str:
 
 def normalize_text(
     text: str,
-    lang: str = "hr",
+    lang: str = "pa",
     orthography_mapping: Optional[Dict[str, str]] = None,
 ) -> str:
     """Normalize text with Unicode NFC, whitespace cleanup, and language-specific rules.
 
     Args:
         text: Input string.
-        lang: Language code ('hr' for Haryanvi, 'en' for English).
-        orthography_mapping: Optional spelling variant mapping for Haryanvi.
+        lang: Language code ('pa'/'punjabi' for Punjabi, 'en'/'english' for English).
+        orthography_mapping: Optional spelling variant mapping dictionary.
 
     Returns:
         Normalized string.
@@ -136,12 +134,15 @@ def normalize_text(
     # 2. Strip zero-width characters
     normalized = strip_zero_width(normalized)
 
-    # 3. Collapse whitespace
+    # 3. Strip corrupted characters
+    normalized = strip_corrupted_characters(normalized)
+
+    # 4. Collapse whitespace
     normalized = normalize_whitespace(normalized)
 
-    # 4. Haryanvi specific normalization
-    if lang == "hr":
-        normalized = unify_devanagari_punctuation(normalized)
+    # 5. Target language specific normalization (Punjabi / Indic)
+    if lang in ("pa", "punjabi", "hr"):
+        normalized = unify_indic_punctuation(normalized)
         normalized = unify_nukta(normalized)
         if orthography_mapping:
             normalized = apply_orthography_mapping(normalized, orthography_mapping)

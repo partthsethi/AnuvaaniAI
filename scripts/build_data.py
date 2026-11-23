@@ -55,9 +55,10 @@ def main():
         f"Val: {report['counts']['val_samples']} | "
         f"Test: {report['counts']['test_samples']}"
     )
+    coverage = report.get("gurmukhi_coverage", report.get("devanagari_coverage", {}))
     print(
-        f"Devanagari unique chars: {report['devanagari_coverage']['unique_characters']} "
-        f"(total chars: {report['devanagari_coverage']['total_devanagari_chars']})"
+        f"Gurmukhi unique chars: {coverage.get('unique_characters', 0)} "
+        f"(total chars: {coverage.get('total_gurmukhi_chars', coverage.get('total_devanagari_chars', 0))})"
     )
     print("Done! Processed files written to:", report["output_paths"])
 

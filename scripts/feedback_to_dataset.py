@@ -41,11 +41,14 @@ def convert_feedback_to_dataset(
             try:
                 data = json.loads(line)
                 en = normalize_text(data.get("en", ""), lang="en")
-                hr = normalize_text(data.get("user_correction", ""), lang="hr")
-                if en and hr:
+                pa = normalize_text(data.get("user_correction", ""), lang="pa")
+                if en and pa:
                     records.append({
+                        "english": en,
+                        "punjabi": pa,
                         "en": en,
-                        "hr": hr,
+                        "hr": pa,
+                        "pa": pa,
                         "source": "feedback",
                         "verified": False,
                     })

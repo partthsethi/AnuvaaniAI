@@ -12,7 +12,7 @@ from hrmt.train import train
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Fine-tune NLLB on English -> Haryanvi translation.")
+    parser = argparse.ArgumentParser(description="Fine-tune NLLB on English -> Punjabi (Gurmukhi) translation.")
     parser.add_argument("--config", type=str, default=None, help="Path to config YAML")
     parser.add_argument("--smoke", action="store_true", help="Run quick 20-step smoke test on CPU")
     parser.add_argument("--model-name", type=str, default=None, help="Override base model name or path")
